@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin | Golden Hour Studio</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      body { min-height: 100vh; }
+      .admin-shell { width: min(980px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 3rem; }
+      .admin-card { background: rgba(10, 18, 33, 0.88); border: 1px solid rgba(255,255,255,0.08); border-radius: 24px; padding: 1.2rem; box-shadow: 0 20px 40px rgba(0,0,0,0.25); }
+      .admin-grid { display: grid; gap: 1rem; }
+      .admin-form { display: grid; gap: 0.75rem; }
+      .admin-form input[type="file"] { color: var(--muted); }
+      .status { color: #b6f5d0; min-height: 1.2em; }
+      .admin-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.75rem; }
+      .mini-card { border-radius: 18px; overflow: hidden; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); }
+      .mini-card img { width: 100%; height: 120px; object-fit: cover; }
+      .mini-card p { padding: 0.5rem; margin: 0; color: var(--muted); font-size: 0.95rem; }
+      .mini-actions { display:flex; justify-content:space-between; align-items:center; gap:0.5rem; padding:0.5rem; }
+      .mini-actions button { border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.04); color: var(--text); border-radius: 999px; padding: 0.35rem 0.6rem; cursor: pointer; }
+      .top-row { display:flex; justify-content:space-between; align-items:center; gap:0.75rem; }
+    </style>
+  </head>
+  <body>
+    <main class="admin-shell">
+      <div class="admin-card admin-grid">
+        <div class="top-row">
+          <div>
+            <p class="eyebrow">Admin</p>
+            <h1>Upload new gallery images</h1>
+            <p class="lede">Images uploaded here appear automatically in the site gallery.</p>
+          </div>
+          <a class="button button-secondary" href="/">Back to home</a>
+        </div>
+
+        <form id="uploadForm" class="admin-form">
+          <input id="imageInput" type="file" name="image" accept="image/*" required hidden />
+          <button id="uploadBtn" class="button button-primary" type="button">Upload image</button>
+          <p class="status" id="statusMessage"></p>
+        </form>
+
+        <div>
+          <h2>Current gallery</h2>
+          <div class="admin-list" id="adminList"></div>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      const list = document.getElementById('adminList');
+      const statusMessage = document.getElementById('statusMessage');
+
+      async function loadGallery() {
+        const response = await fetch('/api/gallery');
+        const data = await response.json();
+        list.innerHTML = '';
+        data.forEach((item) => {
+          const card = document.createElement('article');
+          card.className = 'mini-card';
+          card.innerHTML = `
+            <img src="${item.path}" alt="${item.original_name}" />
+            <p>${item.original_name}</p>
+            <div class="mini-actions">
+              <span style="color: var(--muted); font-size: 0.85rem;">ID ${item.id}</span>
+              <button type="button" data-delete-id="${item.id}">Remove</button>
+            </div>
+          `;
+          list.appendChild(card);
+        });
+      }
+
+      const uploadButton = document.getElementById('uploadBtn');
+      const imageInput = document.getElementById('imageInput');
+      const uploadForm = document.getElementById('uploadForm');
+
+      uploadButton.addEventListener('click', () => {
+        imageInput.click();
+      });
+
+      imageInput.addEventListener('change', () => {
+        if (!imageInput.files || !imageInput.files.length) return;
+        uploadForm.requestSubmit();
+      });
+
+      uploadForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const formData = new FormData(uploadForm);
+        statusMessage.textContent = 'Uploading...';
+
+        const response = await fetch('/api/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        const result = await response.json();
+
+        if (result.ok) {
+          statusMessage.textContent = 'Upload successful. The new image will appear on the gallery page.';
+          event.target.reset();
+          await loadGallery();
+        } else {
+          statusMessage.textContent = result.error || 'Upload failed.';
+        }
+      });
+
+      list.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-delete-id]');
+        if (!button) return;
+
+        const id = button.getAttribute('data-delete-id');
+        const response = await fetch('/api/delete-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id })
+        });
+        const result = await response.json();
+        if (result.ok) {
+          statusMessage.textContent = 'Image removed.';
+          await loadGallery();
+        } else {
+          statusMessage.textContent = result.error || 'Could not remove image.';
+        }
+      });
+
+      loadGallery();
+    </script>
+  </body>
+</html>
